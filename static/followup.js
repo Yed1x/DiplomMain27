@@ -172,7 +172,9 @@ function refreshMonitorList() {
 
 function showLessonBreakdown(index) {
   const lesson = monitorData.trend[index];
-  const students = monitorData.students.map((s) => ({ ...s, mark: s.history[index] }));
+  const students = monitorData.students
+    .filter((s) => s.history[index] !== "before")
+    .map((s) => ({ ...s, mark: s.history[index] }));
   const counts = [
     ["Присутствовали", "present"],
     ["Опоздали", "late"],
@@ -209,7 +211,10 @@ function showLessonBreakdown(index) {
 function attendanceStrip(student) {
   return `<div class="attendance-strip">${student.history
     .map((mark, i) => {
-      const tooltip = date(monitorData.trend[i].day) + " · " + (marks[mark] || "Нет отметки");
+      const tooltip =
+        date(monitorData.trend[i].day) +
+        " · " +
+        (mark === "before" ? "До зачисления" : marks[mark] || "Нет отметки");
       return `<button data-act="monitor-lesson" data-id="${i}" class="${markTone[mark] || "no-data"}"
       title="${tooltip}" aria-label="${tooltip}">${i + 1}</button>`;
     })

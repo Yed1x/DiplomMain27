@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from django.http import HttpResponse
 from .models import Lesson
-from .services import TIMES
+from .services import TIMES, personal_lessons
 
 
 def escaped(value):
@@ -67,7 +67,7 @@ def export_calendar(request):
     actor = request.user.person
     query = Lesson.objects.select_related("section__course", "section__teacher", "room")
     if actor.role == "student":
-        query = query.filter(section__members__student=actor)
+        query = query.filter(pk__in=personal_lessons(actor))
     elif actor.role == "teacher":
         query = query.filter(section__teacher=actor, section__term__published=True)
     else:

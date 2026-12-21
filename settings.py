@@ -5,6 +5,13 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 SECRET_KEY = os.getenv("TEMPO_SECRET", secrets.token_urlsafe(50))
 DEBUG = False
+DEMO_ENABLED = os.getenv("TEMPO_DEMO", "1")=="1"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME":"django.contrib.auth.password_validation.MinimumLengthValidator","OPTIONS":{"min_length":10}},
+    {"NAME":"django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME":"django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME":"django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+]
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 ROOT_URLCONF = "urls"
 INSTALLED_APPS = [

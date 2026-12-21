@@ -6,7 +6,6 @@ import re
 from datetime import date, timedelta
 
 from django.conf import settings
-from django.contrib.auth import login
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
@@ -17,6 +16,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from .allocation import example
+from .accounts import account_action, demo_allowed, is_demo, open_sections, join_section
 from .experiments import lab_request
 from .planner import planner_request
 from .followup import followup_request
@@ -39,7 +39,6 @@ from .models import (
     Section,
     Standard,
     Term,
-    User,
 )
 from .services import (
     PRESENT,
@@ -61,8 +60,6 @@ from .services import (
 
 @ensure_csrf_cookie
 def home(request):
-    if not request.user.is_authenticated:
-        login(request, User.objects.get(username="student"))
     return render(request, "index.html")
 
 
@@ -116,7 +113,12 @@ def register(p, data, action):
     require(p.role == "teacher")
     lesson = Lesson.objects.select_for_update().get(pk=data["id"], section__teacher=p)
     students = (
-        Person.objects.filter(enrollment__section=lesson.section)
+        Person.objects.filter(
+            Q(enrollment__starts_on__isnull=True)
+            | Q(enrollment__starts_on__lt=lesson.day)
+            | Q(enrollment__starts_on=lesson.day, enrollment__first_pair__lte=lesson.pair),
+            enrollment__section=lesson.section,
+        )
         .select_related("cohort")
         .order_by("name", "number")
     )
@@ -415,21 +417,26 @@ def dispatch(p, action, data):
     elif action == "students":
         require(p.role == "admin")
         query = data.get("query", "").strip().casefold()
+        current, future = Term.objects.order_by("start")
+        active = dict(
+            Enrollment.objects.filter(term=current).values_list("student_id", "section__code")
+        )
         lookup = {
             e.student_id: e.section.code
-            for e in Enrollment.objects.select_related("section").filter(term=Term.objects.last())
+            for e in Enrollment.objects.select_related("section").filter(term=future)
         }
-        apps = set(
-            Application.objects.filter(term=Term.objects.last()).values_list(
-                "student_id", flat=True
-            )
-        )
+        apps = set(Application.objects.filter(term=future).values_list("student_id", flat=True))
         items = [
-            dict(**person_data(s), group=lookup.get(s.id), applied=s.id in apps)
+            dict(
+                **person_data(s),
+                active=active.get(s.id),
+                group=lookup.get(s.id),
+                applied=s.id in apps,
+            )
             for s in Person.objects.filter(role="student")
             .select_related("cohort")
             .order_by("number")
-            if query in f"{s.name} {s.number} {s.cohort.code}".casefold()
+            if query in f"{s.name} {s.number} {s.cohort.code} {active.get(s.id, '')}".casefold()
         ]
         offset = max(0, int(data.get("offset", 0)))
         return {"items": items[offset : offset + 40], "count": len(items)}
@@ -447,16 +454,23 @@ def dispatch(p, action, data):
 def api(request, action):
     try:
         data = json.loads(request.body)
-        if action == "demo":
-            role = data["role"]
-            require(role in ("student", "teacher", "admin"))
-            login(request, User.objects.get(username=role))
-            return JsonResponse({"ok": True})
+        if action in ("demo", "welcome", "signup", "signin", "logout"):
+            return JsonResponse(account_action(request, action, data))
         if not request.user.is_authenticated:
-            return JsonResponse({"error": "Выберите демонстрационную роль"}, status=401)
+            return JsonResponse({"error": "Войдите в личный кабинет"}, status=401)
         p = request.user.person
         if action == "state":
-            return JsonResponse(view_state(p))
+            return JsonResponse(
+                {
+                    **view_state(p),
+                    "demo": is_demo(request.user) and demo_allowed(request),
+                    "username": request.user.username,
+                }
+            )
+        if action == "open-sections":
+            return JsonResponse(open_sections(p))
+        if action == "join-section":
+            return JsonResponse(join_section(p, data["id"]))
         if action.startswith("planner-"):
             return JsonResponse(planner_request(p, action, data))
         if action.startswith("study-"):

@@ -296,7 +296,10 @@ def progress_dashboard(actor, data):
     totals = defaultdict(Counter)
     for enrollment in members:
         person = enrollment.student
-        values = [matrix[person.pk].get(lesson.id) for lesson in series]
+        values = [
+            matrix[person.pk].get(lesson.id) if enrollment.covers(lesson) else "before"
+            for lesson in series
+        ]
         for lesson, value in zip(series, values):
             totals[lesson.pk][value] += 1
         students.append(
@@ -307,7 +310,7 @@ def progress_dashboard(actor, data):
                 "cohort": person.cohort.code,
                 "open": pending[person.pk],
                 "history": values,
-                **attendance_metrics(values, threshold),
+                **attendance_metrics([v for v in values if v != "before"], threshold),
             }
         )
     students.sort(key=lambda s: (s["rate"] is None, s["rate"], s["number"]))
@@ -315,7 +318,7 @@ def progress_dashboard(actor, data):
     for lesson in series:
         row = totals[lesson.pk]
         done = sum(row[s] for s in PRESENT)
-        marked = len(students) - row[None]
+        marked = len(students) - row[None] - row["before"]
         trend.append(
             {
                 "id": lesson.pk,

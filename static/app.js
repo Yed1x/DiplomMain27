@@ -28,6 +28,7 @@ const marks = {
 };
 const markTone = { present: "green", late: "amber", absent: "red", excused: "gray" };
 const pages = {
+  available: ["calendar-plus", "Доступные занятия"],
   planner: ["sliders-horizontal", "Подбор групп"],
   research: ["chart-spline", "Исследование"],
   monitor: ["chart-column", "Мониторинг"],
@@ -47,7 +48,17 @@ const pages = {
   messages: ["bell", "Уведомления"],
 };
 const menu = {
-  student: ["home", "catalog", "planner", "request", "calendar", "progress", "tasks", "messages"],
+  student: [
+    "home",
+    "available",
+    "catalog",
+    "planner",
+    "request",
+    "calendar",
+    "progress",
+    "tasks",
+    "messages",
+  ],
   teacher: ["home", "journal", "calendar", "monitor", "tasks", "reports", "messages"],
   admin: [
     "home",
@@ -159,9 +170,9 @@ async function api(action, data = {}) {
     headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
     body: JSON.stringify(data),
   });
-  if (response.status === 401 && action === "state") {
-    await api("demo", { role: "student" });
-    return api("state");
+  if (response.status === 401) {
+    location.reload();
+    throw Error("Сессия истекла. Войдите снова.");
   }
   const out = await response
     .json()
@@ -203,7 +214,7 @@ function shell() {
    <div class="brand"><img src="/static/logo.svg" alt="">ТЕМП</div>
    <div class="school">Элективы по физкультуре<br><b>МУИВ</b></div>
    <nav>${menu[role].map((k) => button("nav", pages[k][1] + (k === "messages" && unread ? `<small>${unread}</small>` : ""), pages[k][0], page === k ? "active" : "", k)).join("")}</nav>
-   <footer><span>Демо-режим</span>${button("role", roles[role] + icon("chevrons-up-down", 16), roleIcons[role], "switch")}</footer>
+   <footer><span>${D.demo ? "Демо-режим" : h(D.me.number)}</span>${button("role", roles[role] + icon("chevrons-up-down", 16), roleIcons[role], "switch")}</footer>
   </aside><div class="backdrop" data-act="menu"></div>
   <div class="layout"><header><div class="row">${button("menu", "", "menu", "mobile")}<b>${page === "home" ? "Личный кабинет" : pages[page][1]}</b></div>
   <div class="row top-tools"><span class="semester">${icon("calendar-days", 17)}${D.current}</span>
@@ -245,6 +256,7 @@ function attendance() {
   return { done, n, miss: n - done, rate: pct(done, n) };
 }
 function overview() {
+  if (!D.mine.length) return welcomeStudent();
   const { done, n, miss, rate } = attendance();
   const g = findGroup(D.enrolled);
   const msg = D.published
@@ -585,7 +597,7 @@ function openNotice(id) {
   modal(
     h(m.title),
     `<p>${h(m.sender)} · ${m.created}</p><div class="body">${h(m.body)}</div>` +
-      (role === "student" && m.sender !== "Кафедра"
+      (role === "student" && m.sender !== "Кафедра" && D.mine.length
         ? button("compose", "Написать преподавателю", "send", "outline", D.mine[0].id)
         : "") +
       (!m.read ? button("readOne", "Прочитано", "check", "soft", m.id) : ""),
@@ -824,11 +836,12 @@ async function students() {
       `<form id="lookup" class="tools"><input type="search" name="query" placeholder="Фамилия, группа или номер билета" value="${h(studentQuery)}"><button class="primary">Найти</button></form>
    <div class="between"><b>Найдено ${num(r.count)}</b><div class="row">${offset ? square("prevPage", "chevron-left", "Назад") : ""}${Math.floor(offset / 40) + 1} / ${Math.max(1, Math.ceil(r.count / 40))}${offset + 40 < r.count ? square("nextPage", "chevron-right", "Далее") : ""}</div></div>` +
         table(
-          ["Билет", "Студент", "Группа", "Допуск", "Заявка", D.term, ""],
+          ["Номер", "Студент", "Учебная группа", D.current, "Допуск", "Заявка", D.term, ""],
           r.items.map((s) => [
             s.number,
             h(s.name),
-            s.cohort,
+            h(s.cohort),
+            h(s.active || "—"),
             s.adapted ? "Адаптивный" : "Общий",
             s.applied ? badge("Подана", "green") : "—",
             h(s.group || "—"),
@@ -980,6 +993,7 @@ async function navigate(to, reset = true) {
   }
   page = to;
   const html = await {
+    available: availablePage,
     home: role === "student" ? overview : staffHome,
     catalog,
     request: requestPage,
@@ -1004,6 +1018,7 @@ async function navigate(to, reset = true) {
   if (reset) window.scrollTo(0, 0);
 }
 function roleDialog() {
+  if (!D.demo) return accountProfile();
   modal(
     "Демонстрационные кабинеты",
     `<p>Вымышленные учебные данные. Изменения сохраняются в общей локальной базе.</p>` +
@@ -1012,7 +1027,9 @@ function roleDialog() {
           (r, i) =>
             `<button class="item" data-act="switch" data-id="${r}">${tile(roleIcons[r], tones[i])}<div class="grow"><b>${roles[r]}</b><small>${["Илья Соколов · S100001", "Алексей Волков · T001", "Елена Белова · A001"][i]}</small></div>${icon(role === r ? "check" : "chevron-right")}</button>`,
         )
-        .join(""),
+        .join("") +
+      button("account-out", "Выйти из демо", "log-out", "outline") +
+      button("account-register", "Создать аккаунт", "plus", "primary"),
   );
 }
 const ask = (title, text, act, label, id = "") =>
@@ -1021,6 +1038,7 @@ const ask = (title, text, act, label, id = "") =>
     `<p>${text}</p><div class="actions">${button(act, label, "", "primary", id)}${button("close", "Назад", "", "outline")}</div>`,
   );
 async function click(act, id, el) {
+  if (act.startsWith("account-")) return accountClick(act, id);
   if (act.startsWith("plan-")) return plannerClick(act, id);
   if (act.startsWith("lab-")) return researchClick(act, id);
   if (act.startsWith("task-") || act.startsWith("monitor-")) return followupClick(act, id);
@@ -1219,6 +1237,8 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(e.target));
   guard(async () => {
+    if (["signup", "signin"].includes(e.target.getAttribute("id")))
+      return authenticateForm(e.target, d);
     if (e.target.getAttribute("id") === "studySetup") return launchStudy(d);
     if (e.target.getAttribute("id") === "taskIssue") return sendTask(d);
     if (e.target.getAttribute("id") === "taskUpdate") return updateTask(d);
@@ -1250,11 +1270,7 @@ document.addEventListener("submit", (e) => {
     }
   });
 });
-guard(async () => {
-  await reload();
-  groupId = D.groups?.[0]?.id;
-  await navigate("home");
-});
+guard(startAccount);
 
 const tableTitles = {
   plannerprofile: "Настройки подбора",

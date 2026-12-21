@@ -96,6 +96,14 @@ class Enrollment(m.Model):
     student = FK(Person, KEEP)
     section = FK(Section, KEEP, related_name="members")
     term = FK(Term, KEEP)
+    starts_on = m.DateField(null=True)
+    first_pair = m.PositiveSmallIntegerField(default=0)
+
+    def covers(self, lesson):
+        return self.starts_on is None or (lesson.day, lesson.pair) >= (
+            self.starts_on,
+            self.first_pair,
+        )
 
     class Meta:
         unique_together = ("student", "term")

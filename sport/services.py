@@ -2,7 +2,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from random import Random
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, F
 from django.utils import timezone
 
 from .allocation import allocate, sequential
@@ -211,6 +211,15 @@ def reports(qs):
     return result
 
 
+def personal_lessons(person):
+    return Lesson.objects.filter(
+        Q(section__members__starts_on__isnull=True)
+        | Q(day__gt=F("section__members__starts_on"))
+        | Q(day=F("section__members__starts_on"), pair__gte=F("section__members__first_pair")),
+        section__members__student=person,
+    )
+
+
 def view_state(p):
     current, future = Term.objects.order_by("start")
     now = timezone.localtime()
@@ -261,7 +270,7 @@ def view_state(p):
             .first()
         )
         info["mine"] = [group_data(g) for g in groups().filter(members__student=p, term=current)]
-        active = Lesson.objects.filter(section__members__student=p)
+        active = personal_lessons(p)
         info["lessons"] = lessons(active)
         info["marks"] = dict(
             Attendance.objects.filter(student=p, lesson__section__term=current).values_list(
