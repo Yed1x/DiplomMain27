@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from secrets import token_hex
+from secrets import compare_digest
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
@@ -14,18 +14,24 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from .models import Audit, Cohort, Enrollment, Lesson, Message, Person, Section, Term
+from .models import Audit, Enrollment, Lesson, Message, Section, Term
+from .registry import verified_student
 from .services import TIMES, allowed, group_data, groups, require
 
 DEMOS = {"student", "teacher", "admin"}
 
 
 def demo_allowed(request):
-    return settings.DEMO_ENABLED and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")
-
-
-def is_demo(user):
-    return user.username in DEMOS and not user.has_usable_password()
+    if not settings.DEMO_ENABLED or request.META.get("REMOTE_ADDR") not in ("127.0.0.1", "::1"):
+        return False
+    if not request.user.is_authenticated or request.user.username not in DEMOS:
+        return False
+    # Право показа других кабинетов даёт только вход под паролем администратора.
+    key = request.session.get("demo_owner", "")
+    if not key:
+        return False
+    admin = User.objects.filter(username="admin", person__role="admin", is_active=True).first()
+    return bool(admin and compare_digest(key, admin.get_session_auth_hash()))
 
 
 def normalized_login(value):
@@ -37,16 +43,11 @@ def normalized_login(value):
     return name
 
 
+@transaction.atomic
 def create_student(data):
+    student = verified_student(data, lock=True)
     username = normalized_login(data["username"])
-    name = " ".join(data["name"].split())
-    require(
-        3 <= len(name) <= 120
-        and len(name.split()) >= 2
-        and all(c.isalpha() or c in " -'’" for c in name)
-        and all(any(c.isalpha() for c in part) for part in name.split()),
-        "Укажите имя и фамилию буквами через пробел",
-    )
+    name = student.name
     password = data["password"]
     require(password == data["repeat"], "Пароли не совпадают")
     require(
@@ -64,28 +65,22 @@ def create_student(data):
         raise ValueError(
             "Выберите менее предсказуемый пароль, отличный от имени и логина."
         ) from error
-    cohort = Cohort.objects.filter(pk=int(data["cohort"])).first()
-    require(cohort is not None, "Выберите академическую группу из списка")
+    cohort = student.cohort
     user.set_password(password)
     try:
-        with transaction.atomic():
-            user.save(force_insert=True)
-            student = Person.objects.create(
-                account=user,
-                role="student",
-                name=name,
-                cohort=cohort,
-                number="REG-" + token_hex(5).upper(),
-                adapted=data.get("adapted") is True,
-            )
-            Audit.objects.create(
-                actor=student, action="Саморегистрация", detail=f"{student.number} · {cohort.code}"
-            )
-            Message.objects.create(
-                recipient=student,
-                title="Профиль создан",
-                body=f"Ваша академическая группа — {cohort.code}. Выберите спортивную группу в разделе «Доступные занятия».",
-            )
+        user.save(force_insert=True)
+        student.account = user
+        student.activation_hash = ""
+        student.activation_until = None
+        student.save(update_fields=["account", "activation_hash", "activation_until"])
+        Audit.objects.create(
+            actor=student, action="Активация по реестру", detail=f"{student.number} · {cohort.code}"
+        )
+        Message.objects.create(
+            recipient=student,
+            title="Профиль подтверждён",
+            body=f"Ваша академическая группа — {cohort.code}. Проверьте расписание и доступные занятия.",
+        )
     except IntegrityError as error:
         raise ValueError("Не удалось создать профиль. Проверьте уникальность логина.") from error
     return user
@@ -96,26 +91,25 @@ def account_action(request, action, data):
         return {
             "signedIn": request.user.is_authenticated,
             "demo": demo_allowed(request),
-            "cohorts": list(
-                Cohort.objects.order_by("code").values("id", "code", "year", "faculty__title")
-            ),
         }
     if action == "logout":
         logout(request)
         return {"ok": True}
+    owner = ""
     if action == "demo":
-        require(
-            demo_allowed(request) and (not request.user.is_authenticated or is_demo(request.user))
-        )
+        require(demo_allowed(request))
+        owner = request.session["demo_owner"]
         require(data["role"] in DEMOS)
-        user = User.objects.get(username=data["role"], is_active=True)
-        require(is_demo(user))
+        user = User.objects.get(username=data["role"], person__role=data["role"], is_active=True)
     else:
         require(not request.user.is_authenticated, "Сначала выйдите из текущей учётной записи")
-        key = "accounts:" + action + ":" + request.META.get("REMOTE_ADDR", "local")
-        require(cache.get(key, 0) < 15, "Слишком много попыток. Повторите через минуту.")
+        scope = "signin" if action == "signin" else "activation"
+        key = "accounts:" + scope + ":" + request.META.get("REMOTE_ADDR", "local")
         cache.add(key, 0, 60)
-        cache.incr(key)
+        require(cache.incr(key) <= 15, "Слишком много попыток. Повторите через минуту.")
+        if action == "verify-ticket":
+            student = verified_student(data)
+            return {"name": student.name, "cohort": student.cohort.code, "number": student.number}
         if action == "signup":
             user = create_student(data)
         else:
@@ -123,11 +117,15 @@ def account_action(request, action, data):
             require(len(data["password"]) <= 128, "Проверьте логин и пароль")
             user = authenticate(request, username=username, password=data["password"])
             require(
-                user is not None and hasattr(user, "person") and not is_demo(user),
+                user is not None and hasattr(user, "person"),
                 "Проверьте логин и пароль",
             )
-            cache.delete(key)
+            if user.username == "admin" and user.person.role == "admin":
+                owner = user.get_session_auth_hash()
+        cache.delete(key)
     login(request, user)
+    if owner:
+        request.session["demo_owner"] = owner
     return {"ok": True}
 
 

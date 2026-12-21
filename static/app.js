@@ -824,6 +824,75 @@ function editGroup(id) {
     ),
   );
 }
+function activationCell(student) {
+  if (student.activation === "active") return badge("Активен", "green");
+  if (student.activation === "incomplete") return badge("Нет группы", "gray");
+  const issued = student.activation === "issued";
+  return `<div class="row">${button("roster-confirm", issued ? "Перевыпустить" : student.activation === "expired" ? "Код истёк" : "Выдать код", "", "link", student.id)}
+    ${issued ? square("roster-cancel", "x", "Отозвать код", student.id) : ""}</div>`;
+}
+
+async function rosterClick(action, id, el) {
+  if (action === "roster-copy") {
+    const field = $("#issuedCode");
+    field.select();
+    try {
+      await navigator.clipboard.writeText(field.value);
+      el.textContent = "Скопировано";
+    } catch {
+      toast("Выделенный код можно скопировать вручную");
+    }
+    return;
+  }
+  if (action === "roster-confirm" || action === "roster-cancel") {
+    const row = el.closest("tr").cells;
+    const person = h([row[1], row[0], row[3]].map((cell) => cell.textContent).join(" · "));
+    if (action === "roster-cancel")
+      return ask(
+        "Отозвать код?",
+        person + "<br>Студенту потребуется новый код.",
+        "roster-revoke",
+        "Отозвать",
+        id,
+      );
+    return ask(
+      "Выдать код активации?",
+      person + "<br>Сверьте личность студента. Предыдущий код сразу перестанет действовать.",
+      "roster-issue",
+      "Выдать код",
+      id,
+    );
+  }
+  if (action === "roster-revoke") {
+    await api("revoke-code", { id });
+    await navigate("students", false);
+    return toast("Код отозван");
+  }
+  if (action === "roster-issue") {
+    const result = await api("issue-code", { id });
+    const expires = new Date(result.expires).toLocaleString("ru-RU", {
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+    modal(
+      "Код активации",
+      `<p>${h(result.name)} · ${h(result.number)} · ${h(result.cohort)}</p>
+      <label>Действует до ${h(expires)}<input id="issuedCode" readonly autocomplete="off" value="${h(result.code)}"></label>
+      <p>Передайте код лично студенту. После закрытия окна посмотреть его снова нельзя.</p>
+      <div class="actions">${button("roster-copy", "Скопировать")}${button("close", "Готово", "", "outline")}</div>`,
+    );
+    const secret = $("#issuedCode");
+    $("#dialog").addEventListener(
+      "close",
+      () => {
+        secret.remove();
+        if (page === "students") guard(() => navigate("students", false));
+      },
+      { once: true },
+    );
+  }
+}
+
 async function students() {
   const r = await api("students", { query: studentQuery, offset });
   return (
@@ -836,10 +905,21 @@ async function students() {
       `<form id="lookup" class="tools"><input type="search" name="query" placeholder="Фамилия, группа или номер билета" value="${h(studentQuery)}"><button class="primary">Найти</button></form>
    <div class="between"><b>Найдено ${num(r.count)}</b><div class="row">${offset ? square("prevPage", "chevron-left", "Назад") : ""}${Math.floor(offset / 40) + 1} / ${Math.max(1, Math.ceil(r.count / 40))}${offset + 40 < r.count ? square("nextPage", "chevron-right", "Далее") : ""}</div></div>` +
         table(
-          ["Номер", "Студент", "Учебная группа", D.current, "Допуск", "Заявка", D.term, ""],
+          [
+            "Билет",
+            "Студент",
+            "Аккаунт",
+            "Учебная группа",
+            D.current,
+            "Допуск",
+            "Заявка",
+            D.term,
+            "",
+          ],
           r.items.map((s) => [
-            s.number,
+            h(s.number),
             h(s.name),
+            activationCell(s),
             h(s.cohort),
             h(s.active || "—"),
             s.adapted ? "Адаптивный" : "Общий",
@@ -1038,6 +1118,7 @@ const ask = (title, text, act, label, id = "") =>
     `<p>${text}</p><div class="actions">${button(act, label, "", "primary", id)}${button("close", "Назад", "", "outline")}</div>`,
   );
 async function click(act, id, el) {
+  if (act.startsWith("roster-")) return rosterClick(act, id, el);
   if (act.startsWith("account-")) return accountClick(act, id);
   if (act.startsWith("plan-")) return plannerClick(act, id);
   if (act.startsWith("lab-")) return researchClick(act, id);
@@ -1237,7 +1318,7 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(e.target));
   guard(async () => {
-    if (["signup", "signin"].includes(e.target.getAttribute("id")))
+    if (["verify-ticket", "signup", "signin"].includes(e.target.getAttribute("id")))
       return authenticateForm(e.target, d);
     if (e.target.getAttribute("id") === "studySetup") return launchStudy(d);
     if (e.target.getAttribute("id") === "taskIssue") return sendTask(d);

@@ -10,3 +10,11 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .DS_Store
+
+# Выгрузки деканата и резервные копии
+*.csv
+!static/students.csv
+private/
+*.sqlite
+*.bak
+*.xlsx

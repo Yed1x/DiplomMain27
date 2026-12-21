@@ -66,32 +66,34 @@
   font-size: 14px;
   min-height: 46px;
 }
-.access-form .check-line {
-  margin-top: 0;
-}
 .access-form .fineprint {
   font-size: 11px;
   margin-top: 16px;
 }
-.demo-access {
-  border-top: 1px solid var(--line);
-  margin-top: 19px;
-  padding-top: 12px;
-}
-.demo-access > div {
+.verified-student {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
-  margin-top: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #edf8f3;
+  color: #126946;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
 }
-.demo-access .link {
-  font-size: 12px;
-  gap: 5px;
+.verified-student .link {
+  margin-left: auto;
 }
-.cohort-picker {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 40% 1fr;
+.access-help {
+  margin-top: 14px;
+}
+#issuedCode {
+  font-family: monospace;
+  font-size: clamp(13px, 3.8vw, 20px);
+  text-align: center;
+}
+#verify-ticket input {
+  text-transform: uppercase;
 }
 #accessError {
   color: #b63627;
@@ -165,12 +167,6 @@
   }
   .access-form h1 {
     font-size: 24px;
-  }
-  .cohort-picker {
-    grid-template-columns: 100%;
-  }
-  .demo-access > div {
-    gap: 13px;
   }
   .section-count {
     font-size: 13px;

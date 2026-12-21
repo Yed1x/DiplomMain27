@@ -28,6 +28,15 @@ from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
 from django.core.wsgi import get_wsgi_application
 
 django.setup()
+if "--dean" in sys.argv:
+    call_command("migrate", interactive=False, verbosity=0)
+    call_command("seed")
+    print("Задайте пароль для входа admin. Введите его дважды, от 10 до 128 символов.")
+    print("При вводе символы не отображаются.", flush=True)
+    call_command("changepassword", "admin")
+    print("Теперь войдите с логином admin и новым паролем.", flush=True)
+    sys.exit(0)
+
 if "--replay" in sys.argv:
     position = sys.argv.index("--replay") + 1
     if position >= len(sys.argv):

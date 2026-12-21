@@ -25,6 +25,8 @@ class Person(m.Model):
     number = m.CharField(max_length=20, unique=True)
     cohort = FK(Cohort, KEEP, null=True)
     adapted = m.BooleanField(default=False)
+    activation_hash = m.CharField(max_length=64, default="", editable=False)
+    activation_until = m.DateTimeField(null=True, editable=False)
 
 
 class Term(m.Model):

@@ -20,7 +20,11 @@ async function enterPortal() {
   await navigate(role === "student" && !D.mine.length ? "available" : "home");
 }
 
-function renderAccess(signup) {
+const credentials = new WeakMap();
+
+function renderAccess(signup, verified = null, proof = null) {
+  const checking = signup && !verified;
+  const action = checking ? "verify-ticket" : signup ? "signup" : "signin";
   const login = field(
     "Логин",
     input(
@@ -41,36 +45,41 @@ function renderAccess(signup) {
         : 'autocomplete="current-password" maxlength="128" placeholder="Введите пароль"',
     ),
   );
-  const demo = welcome.demo
-    ? `<div class="demo-access"><small>Посмотреть без регистрации</small><div>
-    ${Object.keys(roles)
-      .map((r) => button("switch", roles[r], roleIcons[r], "link", r))
-      .join("")}</div></div>`
-    : "";
-  const signupFields = signup
+  const signupFields = checking
     ? field(
-        "Имя и фамилия",
+        "Номер студенческого билета",
         input(
-          "name",
+          "number",
           "",
           "text",
-          'autocomplete="name" maxlength="120" placeholder="Анна Миронова"',
+          'autocomplete="off" spellcheck="false" maxlength="20" placeholder="Например, TST20001"',
         ),
       ) +
-      cohortPicker() +
-      login +
-      password +
       field(
-        "Повторите пароль",
+        "Код активации",
         input(
-          "repeat",
+          "code",
           "",
-          "password",
-          'autocomplete="new-password" maxlength="128" minlength="10"',
+          "text",
+          'autocomplete="one-time-code" maxlength="64" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"',
         ),
-      ) +
-      `<label class="check-line"><input type="checkbox" name="adapted">Только адаптивные занятия</label>`
-    : login + password;
+      )
+    : verified
+      ? `<div class="verified-student">${icon("check")}<div><b>${h(verified.name)}</b>
+        <small>Группа ${h(verified.cohort)} · Билет ${h(verified.number)}</small></div>
+        ${button("account-signup", "Изменить", "", "link")}</div>` +
+        login +
+        password +
+        field(
+          "Повторите пароль",
+          input(
+            "repeat",
+            "",
+            "password",
+            'autocomplete="new-password" maxlength="128" minlength="10"',
+          ),
+        )
+      : login + password;
   $("#app").innerHTML = `<main class="access">
     <section class="gateway">
       <div class="access-art"><div class="brand"><img src="/static/logo.svg" alt="">ТЕМП</div>
@@ -81,42 +90,18 @@ function renderAccess(signup) {
        ${button("account-login", "Вход", "", signup ? "" : "current")}
        ${button("account-signup", "Регистрация", "", signup ? "current" : "")}
        </div>
-       <h1>${signup ? "Аккаунт студента" : "Личный кабинет"}</h1>
-       <p>${signup ? "Выберите учебную группу. Мы покажем свободные занятия с учётом ваших пар." : "Войдите, чтобы выбрать группу и посмотреть расписание."}</p>
-       ${form(signup ? "signup" : "signin", signupFields + '<div role="alert" id="accessError"></div>', signup ? "Создать аккаунт" : "Войти")}
-       ${signup ? button("account-login", "Уже есть аккаунт? Войти", "", "link") : button("account-signup", "Создать аккаунт студента", "plus", "link")}
-       ${demo}
+       <h1>${checking ? "Проверка билета" : signup ? "Аккаунт студента" : "Личный кабинет"}</h1>
+       <p>${checking ? "Шаг 1 из 2 · Введите номер билета и одноразовый код из деканата. Группу определим по списку." : signup ? "Шаг 2 из 2 · Проверьте имя и группу, затем задайте логин и пароль." : "Войдите, чтобы выбрать группу и посмотреть расписание."}</p>
+       ${form(action, signupFields + '<div role="alert" id="accessError"></div>', checking ? "Проверить билет" : signup ? "Создать аккаунт" : "Войти")}
+       ${checking ? '<small class="access-help">Код действует 24 часа. За новым кодом обратитесь в деканат.</small>' : signup ? "" : button("account-signup", "Создать аккаунт студента", "plus", "link")}
        <small class="fineprint">Учебный стенд. Используйте вымышленные данные и отдельный пароль.</small>
       </div>
     </section>
   </main>`;
-}
-
-function cohortPicker() {
-  return `<label>Академическая группа
-    <div class="cohort-picker">
-    <input id="cohortSearch" type="search" placeholder="Поиск по коду" autocomplete="off">
-    <select required id="cohort" name="cohort">${cohortOptions("")}</select></div>
-    <small id="facultyLine">Код группы можно найти в учебном расписании.</small>
-    </label>`;
-}
-
-function cohortOptions(query) {
-  const found = welcome.cohorts.filter((c) => textSearch(c.code + " " + c.faculty__title, query));
-  return options(
-    [
-      ["", found.length ? "Выберите группу" : "Групп не найдено"],
-      ...found.map((c) => [c.id, c.code + " · " + c.year + " курс"]),
-    ],
-    "",
-  );
-}
-
-function describeCohort() {
-  const item = welcome.cohorts.find((g) => g.id == $("#cohort").value);
-  $("#facultyLine").textContent = item
-    ? item.faculty__title
-    : "Выберите академическую группу из списка.";
+  if (verified) {
+    credentials.set($("#signup"), proof);
+    $("#signup input").focus();
+  }
 }
 
 async function authenticateForm(node, values) {
@@ -125,7 +110,12 @@ async function authenticateForm(node, values) {
   $("#accessError").textContent = "";
   submit.disabled = true;
   try {
-    await api(action, { ...values, adapted: values.adapted === "on" });
+    const result = await api(action, { ...values, ...credentials.get(node) });
+    if (action === "verify-ticket") {
+      node.reset();
+      return renderAccess(true, result, values);
+    }
+    credentials.delete(node);
     node.reset();
     history.replaceState(null, "", location.pathname);
     await enterPortal();
@@ -141,11 +131,15 @@ function accountProfile() {
   modal(
     "Мой аккаунт",
     [
-      ["Студент", D.me.name],
+      [roles[D.me.role], D.me.name],
       ["Логин", D.username],
-      ["Номер профиля", D.me.number],
-      ["Учебная группа", D.me.cohort],
-      ["Спортивная группа", D.mine[0]?.code || "Не выбрана"],
+      ...(D.me.role === "student"
+        ? [
+            ["Студенческий билет", D.me.number],
+            ["Учебная группа", D.me.cohort],
+            ["Спортивная группа", D.mine[0]?.code || "Не выбрана"],
+          ]
+        : []),
     ]
       .map(([label, v]) => `<div class="pair"><span>${label}</span><b>${h(v)}</b></div>`)
       .join("") + button("account-out", "Выйти из аккаунта", "log-out", "outline"),
@@ -352,18 +346,12 @@ async function accountClick(action, id) {
 }
 
 document.addEventListener("input", ({ target }) => {
-  if (target.id === "cohortSearch") {
-    $("#cohort").innerHTML = cohortOptions(target.value);
-    if ($("#cohort").options.length === 2) $("#cohort").selectedIndex = 1;
-    describeCohort();
-  }
   if (target.id === "openSearch") {
     availableQuery = target.value;
     $("#openResults").innerHTML = availableCards();
   }
 });
 document.addEventListener("change", ({ target }) => {
-  if (target.id === "cohort") describeCohort();
   if (target.id === "openCourse" || target.id === "openDay") {
     availableCourse = $("#openCourse").value;
     availableDay = $("#openDay").value;

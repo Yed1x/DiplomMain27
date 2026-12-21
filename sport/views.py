@@ -2,7 +2,6 @@ import csv
 import io
 import json
 import math
-import re
 from datetime import date, timedelta
 
 from django.conf import settings
@@ -12,11 +11,13 @@ from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from .allocation import example
-from .accounts import account_action, demo_allowed, is_demo, open_sections, join_section
+from .accounts import account_action, demo_allowed, open_sections, join_section
+from .registry import activation_state, manage_code, ticket_number
 from .experiments import lab_request
 from .planner import planner_request
 from .followup import followup_request
@@ -323,11 +324,8 @@ def import_roster(p, text):
         require(i <= 2001, "Не более 2 000 строк в одном файле")
         require(None not in row and None not in row.values(), f"Строка {i} · нужны четыре поля")
         number, name, cohort, adapted = [v.strip() for v in row.values()]
-        number = number.upper()
-        require(
-            bool(re.fullmatch(r"[A-Z0-9][A-Z0-9-]{2,19}", number)),
-            f"Строка {i} · некорректный номер",
-        )
+        number = ticket_number(number)
+        require(number, f"Строка {i} · некорректный номер")
         require(number not in existing, f"Строка {i} · повторный номер билета")
         require(2 <= len(name) <= 120 and name[0].isalpha(), f"Строка {i} · проверьте имя")
         require(cohort in cohorts, f"Строка {i} · группа не найдена")
@@ -414,6 +412,8 @@ def dispatch(p, action, data):
             name=student.name,
             current=current.section.code if current else "без места",
         )
+    elif action in ("issue-code", "revoke-code"):
+        return manage_code(p, data["id"], revoke=action == "revoke-code")
     elif action == "students":
         require(p.role == "admin")
         query = data.get("query", "").strip().casefold()
@@ -429,6 +429,7 @@ def dispatch(p, action, data):
         items = [
             dict(
                 **person_data(s),
+                activation=activation_state(s),
                 active=active.get(s.id),
                 group=lookup.get(s.id),
                 applied=s.id in apps,
@@ -436,7 +437,8 @@ def dispatch(p, action, data):
             for s in Person.objects.filter(role="student")
             .select_related("cohort")
             .order_by("number")
-            if query in f"{s.name} {s.number} {s.cohort.code} {active.get(s.id, '')}".casefold()
+            if query
+            in f"{s.name} {s.number} {s.cohort.code if s.cohort_id else ''} {active.get(s.id, '')}".casefold()
         ]
         offset = max(0, int(data.get("offset", 0)))
         return {"items": items[offset : offset + 40], "count": len(items)}
@@ -450,11 +452,12 @@ def dispatch(p, action, data):
     return {}
 
 
+@never_cache
 @require_POST
 def api(request, action):
     try:
         data = json.loads(request.body)
-        if action in ("demo", "welcome", "signup", "signin", "logout"):
+        if action in ("demo", "welcome", "verify-ticket", "signup", "signin", "logout"):
             return JsonResponse(account_action(request, action, data))
         if not request.user.is_authenticated:
             return JsonResponse({"error": "Войдите в личный кабинет"}, status=401)
@@ -463,7 +466,7 @@ def api(request, action):
             return JsonResponse(
                 {
                     **view_state(p),
-                    "demo": is_demo(request.user) and demo_allowed(request),
+                    "demo": demo_allowed(request),
                     "username": request.user.username,
                 }
             )
