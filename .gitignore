@@ -1,0 +1,12 @@
+.runtime/
+__pycache__/
+*.pyc
+.env
+*.sqlite3-*
+*.log
+.venv/
+
+*.sqlite3
+.ruff_cache/
+.pytest_cache/
+.DS_Store
