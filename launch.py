@@ -28,6 +28,12 @@ from django.core.servers.basehttp import ThreadedWSGIServer, WSGIRequestHandler
 from django.core.wsgi import get_wsgi_application
 
 django.setup()
+if "--replay" in sys.argv:
+    position = sys.argv.index("--replay") + 1
+    if position >= len(sys.argv):
+        raise SystemExit("Укажите JSON-файл после --replay")
+    call_command("study", replay=Path(sys.argv[position]))
+    sys.exit(0)
 if "--test" in sys.argv:
     call_command("test", "sport", interactive=False, verbosity=2)
     sys.exit(0)

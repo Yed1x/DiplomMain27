@@ -113,9 +113,9 @@ class PortalTests(TestCase):
             section=cls.active, day=today, room=cls.room, pair=3, topic="Проверка"
         )
 
-    def send(self, role, action, status=200, **body):
+    def send(self, role, endpoint, status=200, **body):
         self.client.force_login(role.account)
-        result = self.client.post("/api/" + action, body, content_type="application/json")
+        result = self.client.post("/api/" + endpoint, body, content_type="application/json")
         self.assertEqual(result.status_code, status, result.content[:150])
         return result.json()
 
@@ -133,7 +133,7 @@ class PortalTests(TestCase):
         self.assertFalse(Person.objects.filter(number="S101").exists())
         self.send(self.admin, "import", text=template)
         self.assertTrue(Person.objects.filter(number="S101").exists())
-        self.assertEqual(len(self.send(self.admin, "database")["tables"]), 18)
+        self.assertEqual(len(self.send(self.admin, "database")["tables"]), 22)
 
     def test_reject_conflicts_and_rollback(self):
         self.send(self.student, "apply", choices=[self.a.id])
@@ -222,3 +222,122 @@ class PortalTests(TestCase):
         self.send(self.admin, "lesson", 400, id=self.lesson.pk, day=str(d), pair=1, topic="Пример")
         self.lesson.refresh_from_db()
         self.assertEqual(self.lesson.day, localdate())
+
+    def test_planner_settings_are_private(self):
+        from .planner import defaults
+
+        config = defaults()
+        config.update(preferred=[1], excluded=[2], favorites=[self.course.id])
+        output = self.send(self.student, "planner-save", settings=config)
+        self.assertEqual(output["suggested"], [self.a.pk])
+        self.assertEqual(self.send(self.student, "planner-load")["settings"], config)
+        self.assertFalse(Application.objects.exists())
+        self.send(self.teacher, "planner-load", 400)
+        config["excluded"] = [1]
+        self.send(self.student, "planner-save", 400, settings=config)
+
+    def test_study_isolated_and_reproducible(self):
+        from .research import run_study
+        from .models import Experiment
+
+        self.send(self.student, "apply", choices=[self.a.id])
+        self.send(self.student, "study-view", 400)
+        data = self.send(self.admin, "study-create", name="Проверка", budget=5, trials=8, seed=12)
+        experiment = Experiment.objects.get()
+        self.assertEqual(data["report"], run_study(experiment.inputs))
+        self.assertEqual(data["report"]["spent"], 0)
+        self.assertEqual(self.client.get(f"/studies/{experiment.pk}/replay").status_code, 200)
+        self.assertFalse(Run.objects.exists())
+        self.assertFalse(Enrollment.objects.filter(term=self.future).exists())
+
+    def test_resubmission_and_review(self):
+        from .models import TaskEvent
+
+        params = dict(
+            title="Разбор",
+            body="Опишите правила",
+            student=self.student.id,
+            group=self.active.id,
+            deadline=str(localdate()),
+        )
+        self.send(self.student, "task-issue", 400, **params)
+        key = self.send(self.teacher, "task-issue", **params)["id"]
+
+        def update(actor, version, action, status=200):
+            return self.send(
+                actor,
+                "task-update",
+                status,
+                id=key,
+                version=version,
+                action=action,
+                text="Комментарий",
+            )
+
+        update(self.student, 1, "accept", 400)
+        update(self.student, 1, "submit")
+        update(self.teacher, 1, "accept", 400)
+        update(self.teacher, 2, "revise")
+        update(self.student, 3, "submit")
+        self.assertEqual(update(self.teacher, 4, "accept")["state"], "done")
+        update(self.student, 5, "comment", 400)
+        self.assertEqual(TaskEvent.objects.filter(task_id=key).count(), 5)
+        self.assertFalse(Attendance.objects.exists())
+
+    def test_monitor_and_duplicate_tasks(self):
+        Attendance.objects.create(lesson=self.lesson, student=self.student, status="absent")
+        self.send(self.student, "monitor-overview", 400, group=self.active.pk)
+        stats = self.send(self.teacher, "monitor-overview", group=self.active.pk)
+        self.assertEqual(stats["below"], 1)
+        self.assertEqual(stats["students"][0]["hours"], 0)
+        params = dict(
+            title="Тема",
+            body="Задание",
+            student=self.student.id,
+            group=self.active.id,
+            lesson=self.lesson.pk,
+            deadline=str(localdate()),
+        )
+        self.send(self.teacher, "task-issue", **params)
+        self.send(self.teacher, "task-issue", 400, **params)
+
+    def test_personal_calendar(self):
+        self.client.force_login(self.student.account)
+        self.lesson.topic = "Длинная тема с запятой, точкой с запятой; и символами" * 2
+        self.lesson.save()
+        response = self.client.get("/schedule.ics")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.count(b"BEGIN:VEVENT"), 1)
+        self.assertTrue(all(len(line) <= 75 for line in response.content.split(b"\r\n")))
+        self.assertIn(b"\\,", response.content)
+        self.client.force_login(self.admin.account)
+        self.assertEqual(self.client.get("/schedule.ics").status_code, 403)
+
+
+class ExperimentChecks(SimpleTestCase):
+    def test_expansion_through_reassignment(self):
+        from .research import plan_expansion, certificate
+
+        requests = {"1": [("A", 1)], "2": [("A", 1), ("B", 2)], "3": [("B", 1)]}
+        limits = {"A": 1, "B": 1}
+        groups = {"A": {"capacity": 1, "ceiling": 1}, "B": {"capacity": 1, "ceiling": 2}}
+        base = {"2": ("A", 1), "3": ("B", 1)}
+        proof = certificate(requests, limits, base)
+        self.assertEqual(proof["bound"], 2)
+        expanded, routes = plan_expansion(requests, groups, base, 10)
+        self.assertEqual(expanded, {"A": 1, "B": 2})
+        self.assertEqual(len(routes[0]), 2)
+        self.assertEqual(len(allocate(requests, expanded, 1)), 3)
+
+    def test_bound_detects_unused_path(self):
+        from .research import certificate
+
+        with self.assertRaises(ValueError):
+            certificate({"1": [("A", 1)]}, {"A": 1}, {})
+
+    def test_empty_preferences(self):
+        from .research import certificate
+
+        output = certificate({"1": [], "2": [("A", 2)]}, {"A": 3}, {"2": ("A", 2)})
+        self.assertEqual(output["empty"], 1)
+        self.assertEqual(output["shortage"], 1)

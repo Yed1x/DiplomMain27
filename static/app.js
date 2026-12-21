@@ -20,9 +20,18 @@ const days = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
   times = ["09:00", "10:40", "12:30", "14:10", "15:50"];
 const roles = { student: "Студент", teacher: "Преподаватель", admin: "Администратор" };
 const roleIcons = { student: "graduation-cap", teacher: "book-open", admin: "shield-check" };
-const marks = { present: "Присутствие", late: "Опоздание", absent: "Пропуск", excused: "Уважительная" };
+const marks = {
+  present: "Присутствие",
+  late: "Опоздание",
+  absent: "Пропуск",
+  excused: "Уважительная",
+};
 const markTone = { present: "green", late: "amber", absent: "red", excused: "gray" };
 const pages = {
+  planner: ["sliders-horizontal", "Подбор групп"],
+  research: ["chart-spline", "Исследование"],
+  monitor: ["chart-column", "Мониторинг"],
+  tasks: ["list-checks", "Задания"],
   database: ["database", "База данных"],
   home: ["layout-dashboard", "Обзор"],
   catalog: ["book-open", "Каталог курсов"],
@@ -38,9 +47,22 @@ const pages = {
   messages: ["bell", "Уведомления"],
 };
 const menu = {
-  student: ["home", "catalog", "request", "calendar", "progress", "messages"],
-  teacher: ["home", "journal", "calendar", "reports", "messages"],
-  admin: ["home", "groups", "students", "allocation", "calendar", "reports", "database", "audit", "messages"],
+  student: ["home", "catalog", "planner", "request", "calendar", "progress", "tasks", "messages"],
+  teacher: ["home", "journal", "calendar", "monitor", "tasks", "reports", "messages"],
+  admin: [
+    "home",
+    "groups",
+    "students",
+    "allocation",
+    "research",
+    "calendar",
+    "monitor",
+    "tasks",
+    "reports",
+    "database",
+    "audit",
+    "messages",
+  ],
 };
 let D,
   role,
@@ -64,7 +86,8 @@ const button = (act, text, ic = "", style = "primary", id = "") =>
   `<button type="button" class="${style}" data-act="${act}" data-id="${h(id)}">${ic ? icon(ic, 17) : ""}${text}</button>`;
 const square = (act, ic, title, id = "") =>
   `<button type="button" class="square" title="${title}" aria-label="${title}" data-act="${act}" data-id="${id}">${icon(ic)}</button>`;
-const link = (to, title = "Все") => button("nav", title + icon("chevron-right", 16), "", "link", to);
+const link = (to, title = "Все") =>
+  button("nav", title + icon("chevron-right", 16), "", "link", to);
 const badge = (s, c = "blue") => `<span class="badge ${c}">${s}</span>`;
 const empty = (s) => `<div class="empty">${icon("inbox", 30)}${s}</div>`;
 const head = (title, extra = "") => `<div class="between"><h2>${title}</h2>${extra}</div>`;
@@ -74,17 +97,22 @@ const tones = ["blue", "purple", "cyan", "amber", "rose", "green"];
 const options = (arr, sel) =>
   arr
     .map(
-      ([k, v]) => `<option value="${h(k)}" ${String(k) === String(sel) ? "selected" : ""}>${h(v)}</option>`,
+      ([k, v]) =>
+        `<option value="${h(k)}" ${String(k) === String(sel) ? "selected" : ""}>${h(v)}</option>`,
     )
     .join("");
 const field = (label, content) => `<label>${label}${content}</label>`;
 const input = (name, value = "", type = "text", extra = "") =>
   `<input name="${name}" type="${type}" value="${h(value)}" required ${extra}>`;
-const select = (name, arr, sel) => `<select name="${name}" id="${name}">${options(arr, sel)}</select>`;
+const select = (name, arr, sel) =>
+  `<select name="${name}" id="${name}">${options(arr, sel)}</select>`;
 const table = (cols, rows) =>
   `<div class="scroll"><table><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const stat = (title, n, ic, tone = "blue") =>
-  panel(`<div class="row">${tile(ic, tone)}<span>${title}</span></div><strong>${n}</strong>`, "stat");
+  panel(
+    `<div class="row">${tile(ic, tone)}<span>${title}</span></div><strong>${n}</strong>`,
+    "stat",
+  );
 const bar = (v) => `<div class="bar"><i style="width:${Math.min(v, 100)}%"></i></div>`;
 const initials = (n) =>
   n
@@ -116,7 +144,8 @@ function toast(text) {
 function modal(title, html, wide = false) {
   const el = $("#dialog");
   el.className = wide ? "wide" : "";
-  el.innerHTML = head(title, square("close", "x", "Закрыть")) + html + '<div class="warning"></div>';
+  el.innerHTML =
+    head(title, square("close", "x", "Закрыть")) + html + '<div class="warning"></div>';
   if (!el.open) el.showModal();
   el.scrollTop = 0;
 }
@@ -302,7 +331,13 @@ function catalog() {
     title(
       "Каталог курсов",
       D.term + " · Выберите до трёх групп и укажите приоритеты.",
-      button("nav", "Моя заявка · " + choices.length + "/3", "clipboard-list", "primary", "request"),
+      button(
+        "nav",
+        "Моя заявка · " + choices.length + "/3",
+        "clipboard-list",
+        "primary",
+        "request",
+      ),
     ) +
     `<div class="tools">${searchBox("Найти курс или преподавателя")}${select(
       "filter",
@@ -420,7 +455,10 @@ function progress() {
          head(
            h(st.name),
            last
-             ? badge((st.higher ? last >= st.target : last <= st.target) ? "Выполнено" : "В процессе", "blue")
+             ? badge(
+                 (st.higher ? last >= st.target : last <= st.target) ? "Выполнено" : "В процессе",
+                 "blue",
+               )
              : "",
          ) +
            `<p>Учебная цель · ${st.higher ? "от" : "до"} ${st.target} ${st.unit}</p>` +
@@ -460,7 +498,11 @@ async function calendar() {
     title(
       "Расписание",
       "Время московское · длительность пары 90 минут",
-      role === "admin" ? groupSelect(D.groups, groupId) : "",
+      role === "admin"
+        ? groupSelect(D.groups, groupId)
+        : '<a class="outline" href="/schedule.ics" title="Скачать текущее расписание для импорта в календарь">' +
+            icon("download", 16) +
+            "Календарь ICS</a>",
     ) +
     panel(
       `<div class="between tools"><h2>${short(week)} — ${date(shift(week, 6), { day: "numeric", month: "long", year: "numeric" })}</h2><div class="row">${square("prev", "chevron-left", "Прошлая неделя") + button("today", "Сегодня", "", "outline") + square("next", "chevron-right", "Следующая неделя")}</div></div>
@@ -483,8 +525,12 @@ function lessonModal(id) {
     `<p>${date(l.day)} · ${l.time} – ${l.until} ${l.cancelled ? badge("Отменено", "red") : ""}</p>
   <div class="pair">${icon("map-pin")}${h(l.venue)}</div><div class="pair">${icon("user-round")}${h(l.teacher)}</div>
   <p>${h(l.topic)}</p>` +
-      (role === "teacher" ? button("openJournal", "Открыть журнал", "notebook-tabs", "soft", l.id) : "") +
-      (role === "student" ? button("compose", "Написать преподавателю", "send", "soft", l.group) : "") +
+      (role === "teacher"
+        ? button("openJournal", "Открыть журнал", "notebook-tabs", "soft", l.id)
+        : "") +
+      (role === "student"
+        ? button("compose", "Написать преподавателю", "send", "soft", l.group)
+        : "") +
       (controls
         ? form(
             "editLesson",
@@ -568,7 +614,10 @@ async function journalPage() {
           "Занятие",
           select(
             "lessonSelect",
-            ls.map((l) => [l.id, date(l.day) + " · " + l.time + (l.cancelled ? " · Отменено" : "")]),
+            ls.map((l) => [
+              l.id,
+              date(l.day) + " · " + l.time + (l.cancelled ? " · Отменено" : ""),
+            ]),
             lessonId,
           ),
         ) +
@@ -604,7 +653,8 @@ function average() {
   );
 }
 function reports() {
-  const dl = (url, text) => `<a class="outline" href="/export/${url}">${icon("download", 16)}${text}</a>`;
+  const dl = (url, text) =>
+    `<a class="outline" href="/export/${url}">${icon("download", 16)}${text}</a>`;
   return (
     title(
       "Отчёты",
@@ -648,7 +698,9 @@ function groupList() {
   return table(
     ["Группа", "Направление", "Преподаватель", "Расписание", "1-й выбор", "Мест", "Набор", ""],
     D.catalog
-      .filter((g) => (!filter || g.course == filter) && textSearch(g.code + g.title + g.teacher, search))
+      .filter(
+        (g) => (!filter || g.course == filter) && textSearch(g.code + g.title + g.teacher, search),
+      )
       .map((g) => [
         h(g.code),
         h(g.title),
@@ -712,7 +764,10 @@ function editGroup(id) {
                 +g.opened,
               ),
             )
-        : field("Уникальный код", input("code", "", "text", 'maxlength="24" placeholder="Например, ЛА-21"')) +
+        : field(
+            "Уникальный код",
+            input("code", "", "text", 'maxlength="24" placeholder="Например, ЛА-21"'),
+          ) +
             field(
               "Курс",
               select(
@@ -741,7 +796,11 @@ function editGroup(id) {
                 "slot",
                 Array.from({ length: 15 }, (_, i) => [
                   i,
-                  days[Math.floor(i / 5)] + " / " + days[3 + Math.floor(i / 5)] + " · " + times[i % 5],
+                  days[Math.floor(i / 5)] +
+                    " / " +
+                    days[3 + Math.floor(i / 5)] +
+                    " · " +
+                    times[i % 5],
                 ]),
               ),
             ),
@@ -810,7 +869,10 @@ async function transfer(number) {
 function comparison(s) {
   if (!s || s.baseline === undefined) return "";
   return panel(
-    head("Сравнение способов записи", badge("+" + num(s.enrolled - s.baseline) + " мест", "green")) +
+    head(
+      "Сравнение способов записи",
+      badge("+" + num(s.enrolled - s.baseline) + " мест", "green"),
+    ) +
       table(
         ["Способ", "Зачислено", "1-й выбор", "Без места"],
         [
@@ -931,6 +993,10 @@ async function navigate(to, reset = true) {
     allocation,
     audit,
     database,
+    research: researchPage,
+    planner: plannerPage,
+    monitor: monitorPage,
+    tasks: tasksPage,
   }[page]();
   $("#app").innerHTML = shell();
   $("main").innerHTML = html;
@@ -955,6 +1021,9 @@ const ask = (title, text, act, label, id = "") =>
     `<p>${text}</p><div class="actions">${button(act, label, "", "primary", id)}${button("close", "Назад", "", "outline")}</div>`,
   );
 async function click(act, id, el) {
+  if (act.startsWith("plan-")) return plannerClick(act, id);
+  if (act.startsWith("lab-")) return researchClick(act, id);
+  if (act.startsWith("task-") || act.startsWith("monitor-")) return followupClick(act, id);
   const n = +id;
   switch (act) {
     case "menu":
@@ -1054,7 +1123,10 @@ async function click(act, id, el) {
       break;
     case "record":
     case "confirmClear":
-      if (act === "record" && journal.scores.some((r) => scores[r.standard_id]?.[r.student_id] === "")) {
+      if (
+        act === "record" &&
+        journal.scores.some((r) => scores[r.standard_id]?.[r.student_id] === "")
+      ) {
         return ask(
           "Снять результат?",
           "Очищенные результаты будут удалены из журнала. Корректировка сохранится в истории действий.",
@@ -1147,6 +1219,9 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(e.target));
   guard(async () => {
+    if (e.target.getAttribute("id") === "studySetup") return launchStudy(d);
+    if (e.target.getAttribute("id") === "taskIssue") return sendTask(d);
+    if (e.target.getAttribute("id") === "taskUpdate") return updateTask(d);
     switch (e.target.getAttribute("id")) {
       case "lookup":
         studentQuery = d.query;
@@ -1182,6 +1257,10 @@ guard(async () => {
 });
 
 const tableTitles = {
+  plannerprofile: "Настройки подбора",
+  experiment: "Эксперименты",
+  studytask: "Индивидуальные задания",
+  taskevent: "История заданий",
   faculty: "Факультеты",
   cohort: "Академические группы",
   person: "Пользователи",
@@ -1246,7 +1325,11 @@ function showSchema(n) {
     `<p>${h(t.name)} · ${num(t.count)} записей</p>` +
       table(
         ["Поле", "Тип Django", "Ключ или связь"],
-        t.fields.map(([name, type, ref, pk]) => [h(name), h(type), pk ? badge("Первичный") : h(ref) || "—"]),
+        t.fields.map(([name, type, ref, pk]) => [
+          h(name),
+          h(type),
+          pk ? badge("Первичный") : h(ref) || "—",
+        ]),
       ),
     true,
   );

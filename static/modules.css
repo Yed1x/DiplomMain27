@@ -1,0 +1,450 @@
+/* Разделы исследования и учебного сопровождения */
+nav {
+  gap: 3px;
+}
+nav button {
+  padding-block: 11px;
+}
+@media (max-height: 850px) {
+  aside .brand {
+    height: 60px;
+    min-height: 60px;
+  }
+  aside .school {
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  nav {
+    margin-bottom: 14px;
+  }
+  nav button {
+    padding-block: 8px;
+  }
+  footer {
+    padding-top: 10px;
+  }
+}
+.lab-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.lab-tabs button {
+  font-size: 13px;
+  border-radius: 10px;
+  padding: 10px 15px;
+  color: #516079;
+}
+.lab-tabs button:hover {
+  background: #e8edfb;
+}
+.lab-tabs .current,
+.lab-tabs .current:hover {
+  background: #234bd9;
+  color: white;
+}
+.study-actions select {
+  max-width: 100%;
+  flex: 1;
+}
+.bounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.histogram {
+  height: 183px;
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  margin: 12px 0 32px;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(0deg, #eef2fa 0 1px, transparent 1px 25%);
+}
+.histogram .bin {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.column {
+  position: relative;
+  display: block;
+  width: 85%;
+  max-width: 64px;
+  background: #486bfa;
+  border-radius: 6px 6px 0 0;
+}
+.column b {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-bottom: 4px;
+  font-size: 12px;
+}
+.bin:hover .column {
+  background: #233ece;
+}
+.axis {
+  position: absolute;
+  top: 100%;
+  color: #606f87;
+  font-size: 10px;
+  padding-top: 5px;
+}
+.chart-label {
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+}
+.chart-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  gap: 9px;
+}
+.chart-foot span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.chart-foot b {
+  display: block;
+  color: var(--ink);
+  font-size: 17px;
+}
+.big-value,
+.bound-formula {
+  font-size: clamp(22px, 2.4vw, 36px);
+  color: var(--blue);
+  font-weight: 800;
+  letter-spacing: -0.7px;
+  margin: 14px 0;
+}
+.trend-scroll {
+  overflow: auto;
+  padding: 17px 0 27px 2px;
+}
+.trend {
+  display: flex;
+  min-width: 605px;
+  gap: 6px;
+  height: 135px;
+  margin: 0 12px 0 40px;
+  position: relative;
+  background: repeating-linear-gradient(0deg, #edf0f7 0 1px, transparent 1px 25%);
+}
+.trend-point {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  flex: 1;
+  position: relative;
+}
+.trend-point span {
+  display: block;
+  width: 100%;
+  max-width: 46px;
+  background: #4566f8;
+  border-radius: 5px 5px 0 0;
+}
+.trend-point.low span {
+  background: #ffb144;
+}
+.trend-point.missing span {
+  background: #bcc5d4;
+}
+.trend-point:hover span {
+  background: #1d3ab9;
+}
+.trend-point small {
+  position: absolute;
+  top: 100%;
+  font-size: 11px;
+}
+.threshold {
+  border-top: 1px dashed #263655;
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
+.threshold span {
+  position: absolute;
+  right: 101%;
+  bottom: -8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tools > input {
+  min-width: min(100%, 215px);
+}
+#comparisonControls {
+  margin-bottom: 18px;
+}
+.attendance-strip,
+.availability-key,
+.sport-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 16px;
+}
+.attendance-strip button {
+  height: 33px;
+  width: 33px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.attendance-strip .no-data {
+  border: 1px dashed #adb6c8;
+}
+.exercise {
+  margin: 12px 0;
+  padding: 13px;
+  background: #f6f8fc;
+  border-radius: 10px;
+}
+.exercise summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.exercise .badge {
+  margin-left: 10px;
+}
+.task-row .grow b,
+.missed-row,
+.pair .link {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.missed-row {
+  flex-wrap: wrap;
+}
+.brief,
+.event-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.brief {
+  background: #f2f6ff;
+  padding: 17px;
+  border-radius: 14px;
+  margin-bottom: 18px;
+}
+.events {
+  border-left: 2px solid #dfe7fe;
+  margin: 16px 0 20px 6px;
+}
+.events article {
+  position: relative;
+  margin: 0 0 16px;
+  padding-left: 17px;
+}
+.events article:before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -6px;
+  background: var(--blue);
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+}
+.event-body {
+  font-size: 14px;
+  line-height: 1.55;
+  margin-top: 6px;
+}
+#taskFields {
+  display: grid;
+  gap: 10px;
+}
+.availability {
+  display: grid;
+  grid-template-columns: 45px repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+  text-align: center;
+  margin-top: 20px;
+}
+.availability b {
+  font-size: 12px;
+}
+.slot {
+  display: grid;
+  place-items: center;
+  min-height: 39px;
+  border-radius: 8px;
+  font-style: normal;
+}
+.slot.preferred {
+  background: #dbf6ed;
+  color: #008862;
+}
+.slot.neutral {
+  background: #f1f4fb;
+  color: #7988a3;
+}
+.slot.excluded {
+  background: #ffedeb;
+  color: #cc483b;
+}
+.slot.fixed {
+  background: #e1e6f4;
+  color: #566685;
+  cursor: default;
+}
+.slot:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px #8ca5fc;
+}
+.availability-key {
+  gap: 14px;
+}
+.availability-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #53617b;
+}
+.availability-key .slot {
+  width: 24px;
+  min-height: 24px;
+}
+.weight-line {
+  margin-top: 13px;
+}
+.weight-line b {
+  color: var(--blue);
+}
+.weight-line input,
+.check-line input {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  accent-color: var(--blue);
+}
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 20px;
+}
+.check-line input {
+  width: 18px;
+  height: 18px;
+}
+.sport-picker button {
+  white-space: normal;
+  text-align: left;
+}
+.sport-picker .soft {
+  box-shadow: inset 0 0 0 1px #99acff;
+}
+.plan-save {
+  flex-wrap: wrap;
+}
+.plan-suggestions .panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.plan-suggestions .panel .between {
+  width: 100%;
+}
+.plan-suggestions p {
+  flex: 1;
+}
+@media (max-width: 930px) {
+  .bounds {
+    grid-template-columns: 100%;
+  }
+  .study-actions select {
+    flex-basis: 100%;
+  }
+  .lab-tabs button {
+    padding: 9px 10px;
+  }
+}
+@media (max-width: 620px) {
+  .panel .between:has(select) {
+    flex-wrap: wrap;
+  }
+  .histogram {
+    gap: 2px;
+  }
+  .histogram .axis {
+    font-size: 9px;
+    transform: rotate(-60deg);
+    padding-top: 11px;
+  }
+  .column b {
+    font-size: 11px;
+  }
+  .task-row {
+    flex-wrap: wrap;
+  }
+  .task-row .grow {
+    min-width: 135px;
+  }
+  .sport-picker button {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .availability {
+    grid-template-columns: 37px repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .availability .slot {
+    min-height: 32px;
+  }
+  .availability b {
+    font-size: 11px;
+  }
+  .lab-tabs {
+    gap: 3px;
+  }
+  .lab-tabs button {
+    font-size: 12px;
+  }
+  .actions .link {
+    white-space: normal;
+  }
+  .title h1 {
+    overflow-wrap: anywhere;
+  }
+  #taskRows .badge {
+    max-width: 112px;
+  }
+  .task-row .tile {
+    display: none;
+  }
+}
+@media print {
+  .lab-tabs,
+  .plan-save,
+  .availability-key,
+  .threshold,
+  .study-actions {
+    display: none;
+  }
+  .histogram button,
+  .trend button {
+    display: flex !important;
+  }
+  .panel {
+    break-inside: avoid;
+  }
+  .column,
+  .trend-point span {
+    print-color-adjust: exact;
+  }
+}

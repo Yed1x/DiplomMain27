@@ -17,6 +17,9 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from .allocation import example
+from .experiments import lab_request
+from .planner import planner_request
+from .followup import followup_request
 from .management.commands.seed import schedule
 from .models import (
     Application,
@@ -454,6 +457,12 @@ def api(request, action):
         p = request.user.person
         if action == "state":
             return JsonResponse(view_state(p))
+        if action.startswith("planner-"):
+            return JsonResponse(planner_request(p, action, data))
+        if action.startswith("study-"):
+            return JsonResponse(lab_request(p, action, data))
+        if action.startswith(("task-", "monitor-")):
+            return JsonResponse(followup_request(p, action, data))
         with transaction.atomic():
             return JsonResponse(dispatch(p, action, data))
     except IntegrityError:

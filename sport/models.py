@@ -175,3 +175,75 @@ class Run(m.Model):
     matches = m.JSONField()
     stats = m.JSONField()
     published = m.BooleanField(default=False)
+
+
+class Experiment(m.Model):
+    """Замороженный набор заявок и результаты сравнения способов записи."""
+
+    term = FK(Term, KEEP)
+    owner = FK(Person, KEEP)
+    name = m.CharField(max_length=100)
+    created = m.DateTimeField(auto_now_add=True)
+    inputs = m.JSONField()
+    report = m.JSONField()
+
+
+class StudyTask(m.Model):
+    class State(m.TextChoices):
+        OPEN = "open", "Выдано"
+        SUBMITTED = "submitted", "На проверке"
+        REVISE = "revise", "На доработке"
+        DONE = "done", "Принято"
+        CANCELLED = "cancelled", "Отменено"
+
+    section = FK(Section, KEEP, related_name="tasks")
+    student = FK(Person, KEEP, related_name="tasks")
+    author = FK(Person, KEEP, related_name="assigned")
+    lesson = FK(Lesson, KEEP, null=True, related_name="tasks")
+    title = m.CharField(max_length=120)
+    body = m.TextField()
+    deadline = m.DateField()
+    created = m.DateTimeField(auto_now_add=True)
+    updated = m.DateTimeField(auto_now=True)
+    state = m.CharField(max_length=16, choices=State.choices, default=State.OPEN)
+    version = m.PositiveIntegerField(default=1)
+
+    class Meta:
+        indexes = [
+            m.Index(fields=["student", "state", "deadline"]),
+            m.Index(fields=["section", "state"]),
+        ]
+        constraints = [
+            m.UniqueConstraint(
+                fields=["student", "lesson"],
+                condition=m.Q(state__in=["open", "submitted", "revise"]),
+                name="one_active_followup",
+            ),
+            m.CheckConstraint(
+                condition=m.Q(state__in=["open", "submitted", "revise", "done", "cancelled"]),
+                name="task_state_valid",
+            ),
+        ]
+
+
+class TaskEvent(m.Model):
+    task = FK(StudyTask, KEEP, related_name="events")
+    actor = FK(Person, KEEP)
+    version = m.PositiveIntegerField()
+    action = m.CharField(max_length=24)
+    text = m.TextField()
+    created = m.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("task", "version")
+        ordering = ["version"]
+
+
+class PlannerProfile(m.Model):
+    student = FK(Person, KEEP)
+    term = FK(Term, KEEP)
+    updated = m.DateTimeField(auto_now=True)
+    preferences = m.JSONField()
+
+    class Meta:
+        unique_together = ("student", "term")
